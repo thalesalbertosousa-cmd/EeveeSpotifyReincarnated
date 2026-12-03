@@ -101,6 +101,18 @@ jobs:
             Tests/HookSourceAudit/main.swift \
             -o "$RUNNER_TEMP/hook-source-audit-tests"
           "$RUNNER_TEMP/hook-source-audit-tests"
+          swiftc \
+            Sources/EeveeSpotify/Pages/HomeFeedFilter.swift \
+            Sources/EeveeSpotify/Pages/HomeFeedCapture.swift \
+            Sources/EeveeSpotify/Pages/HomeShelfPolicy.swift \
+            Tests/HomeFeedFilter/main.swift \
+            -o "$RUNNER_TEMP/home-feed-filter-tests"
+          "$RUNNER_TEMP/home-feed-filter-tests"
+          swiftc \
+            Sources/EeveeSpotify/Pages/HomeRecommendationMatcher.swift \
+            Tests/HomeRecommendationMatcher/main.swift \
+            -o "$RUNNER_TEMP/home-recommendation-matcher-tests"
+          "$RUNNER_TEMP/home-recommendation-matcher-tests"
           python3 Tests/ResolveConfigurationSnapshot/test.py
 
       - name: Build ${{ matrix.label }} .deb

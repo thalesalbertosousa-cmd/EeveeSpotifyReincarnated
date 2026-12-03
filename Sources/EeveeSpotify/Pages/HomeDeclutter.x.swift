@@ -24,7 +24,7 @@ extension UserDefaults {
     @UserDefault(key: "eeveeHomeHidden", defaultValue: [HomePart]())
     private static var homeHiddenSections
 
-    @UserDefault(key: "eeveeHomeEpisodeCarouselsHidden", defaultValue: false)
+    @UserDefault(key: "eeveeHomeEpisodeCarouselsHidden", defaultValue: true)
     private static var homeEpisodeCarouselsHidden
 
     static var homeHidden: [HomePart] {

@@ -75,12 +75,14 @@ struct NowPlayingBarOptions: Codable, Equatable {
 }
 
 struct PlayerOptions: Codable, Equatable {
+    static let defaultHiddenParts: [PlayerPart] = [.relatedVideos]
+
     var backdrop = true
     var glassLyricsCard = true
     var hidden: [PlayerPart]?
 
     var hiddenParts: [PlayerPart] {
-        get { hidden ?? [] }
+        get { hidden ?? Self.defaultHiddenParts }
         set { hidden = newValue }
     }
 }

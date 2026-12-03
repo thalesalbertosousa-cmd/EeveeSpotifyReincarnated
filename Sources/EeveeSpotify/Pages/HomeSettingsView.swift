@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct HomeSettingsView: View {
+    private static let defaultHidden: Set<HomePart> = [.episodeCarousels]
+
     @State private var hidden = Set(UserDefaults.homeHidden)
     @State private var unwantedShelvesHidden = UserDefaults.homeUnwantedShelvesHidden
     @State private var hiddenTitles = HomeShelfPolicy.sanitizedTitles(UserDefaults.homeHiddenShelfTitles)
@@ -33,8 +35,8 @@ struct HomeSettingsView: View {
                 }
             }
 
-            SettingsResetSection(visible: !hidden.isEmpty || unwantedShelvesHidden || hiddenTitles != HomeShelfPolicy.defaultHiddenTitles) {
-                hidden = []
+            SettingsResetSection(visible: hidden != Self.defaultHidden || unwantedShelvesHidden || hiddenTitles != HomeShelfPolicy.defaultHiddenTitles) {
+                hidden = Self.defaultHidden
                 unwantedShelvesHidden = false
                 hiddenTitles = HomeShelfPolicy.defaultHiddenTitles
             }

@@ -25,7 +25,7 @@ struct PlayerSettingsView: View {
     private var isDefault: Bool {
         var base = PlayerOptions()
         base.hidden = options.hidden
-        return options == base && options.hiddenParts.isEmpty && !glass.newPlayerDesign && flagsDefault && extras == PlayerExtrasOptions()
+        return options == base && Set(options.hiddenParts) == Set(PlayerOptions.defaultHiddenParts) && !glass.newPlayerDesign && flagsDefault && extras == PlayerExtrasOptions()
     }
 
     private func refreshFlags() {
@@ -127,7 +127,9 @@ struct PlayerHideSettingsView: View {
                     ForEach(PlayerPart.cards.filter { $0 != .allCards }, id: \.self, content: toggle)
                 }
             }
-            SettingsResetSection(visible: !options.hiddenParts.isEmpty) { options.hiddenParts = [] }
+            SettingsResetSection(visible: Set(options.hiddenParts) != Set(PlayerOptions.defaultHiddenParts)) {
+                options.hiddenParts = PlayerOptions.defaultHiddenParts
+            }
 
             if Set(options.hiddenParts) != Set(launchHidden) {
                 Section {
