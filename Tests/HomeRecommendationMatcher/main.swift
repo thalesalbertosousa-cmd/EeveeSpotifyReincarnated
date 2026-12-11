@@ -80,4 +80,19 @@ require(!HomeRecommendationMatcher.containsBlockedCard(in: cycle, children: { $0
 }), "depth bound handles a cyclic fixture")
 require(visits == 25, "stop below depth 24")
 cycle.children = []
+
+func homeBlocked(_ root: Node) -> Bool {
+    HomeRecommendationMatcher.containsBlockedHomeCard(in: root, children: { $0.children }, metadata: { $0.info })
+}
+let structure = "Home_EvoPageImpl.HomeStructureContent"
+let anonymousCarousel = Node("UICollectionView", children: [Node(cards[3])])
+require(homeBlocked(Node(children: [Node(), Node(structure, children: [anonymousCarousel])])), "scan wrapped and non-first Home roots")
+require(!homeBlocked(Node(children: [anonymousCarousel])), "leave non-Home collections alone")
+require(!homeBlocked(Node(structure, children: [shortcut])), "preserve Home shortcut subtree")
+for heading in ["Vídeos que você talvez curta", "Podcasts recomendados", "Podcasts you might like", "  Vídeos   recomendados  "] {
+    require(homeBlocked(Node(structure, children: [Node("UILabel", text: heading)])), "localized recommendation heading")
+}
+require(!homeBlocked(Node(structure, children: [Node("UILabel", text: "My podcasts playlist")])), "do not match arbitrary substrings")
+require(blocked(Node("UILabel", text: "Prévia do episódio")), "localized preview")
+
 print("Home recommendation matcher tests passed")

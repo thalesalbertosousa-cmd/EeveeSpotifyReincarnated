@@ -68,7 +68,7 @@ enum HomeDeclutter {
             ancestor = view.superview
         }
         let content = cell.contentView.subviews.first
-        if checksFeedContent, let part = classifyFeedContent(content) { return part }
+        if checksFeedContent, let part = classifyFeedContent(cell.contentView) { return part }
         guard hidesMarkedSections else { return nil }
         if let verdict = objc_getAssociatedObject(cell, &verdictKey) as? Verdict, verdict.content === content, content != nil,
            verdict.final || CACurrentMediaTime() - verdict.time < 1 {
@@ -81,18 +81,9 @@ enum HomeDeclutter {
 
     private static func classifyFeedContent(_ content: UIView?) -> HomePart? {
         guard let content else { return nil }
-        let contentType = NSStringFromClass(type(of: content))
-        guard contentType.contains("Home_EvoPageImpl"), contentType.contains("HomeStructure") else { return nil }
-
-        // Keep the plain shortcut grid. Other Home cards can have additional
-        // wrappers or a nested carousel, so do not assume a two-view path.
-        if let collection = content.subviews.first?.subviews.first as? UICollectionView,
-           collection.accessibilityIdentifier?.isEmpty != false,
-           !NSStringFromClass(type(of: collection)).contains("Home_CarouselKit"),
-           !HomeRecommendationMatcher.isBlockedCard(metadata(collection)) {
-            return nil
-        }
-        return HomeRecommendationMatcher.containsBlockedCard(in: content,
+        // Only explicit shortcut markers exclude a subtree. An anonymous
+        // collection view can contain podcast/video cards as well.
+        return HomeRecommendationMatcher.containsBlockedHomeCard(in: content,
             children: { $0.subviews }, metadata: metadata) ? .episodeCarousels : nil
     }
 
