@@ -3,14 +3,15 @@ import Foundation
 // Spotify 9.2.0: ResolvedHome.structure (1) -> HomeStructure.sections (1).
 // Section contains sectionInfo (1) and a feature oneof: shortcuts is field 2,
 // anchors is field 7. ImageLink shelves (3) have Heading in field 1.
-// All sections are retained unless their actual heading matches the user's list.
 // Slot-content responses carry repeated Section directly in field 1.
 // See Tests/HomeFeedFilter/README.md for the client-side schema evidence.
 enum HomeFeedFilter {
     struct Result {
         let data: Data
         let kept: Int
-        let removed: Int
+        let removed: Int // Sections removed
+        let removedItems: Int
+        var changed: Bool { removed > 0 || removedItems > 0 }
     }
 
     static func handles(_ url: URL) -> Bool {
@@ -21,29 +22,23 @@ enum HomeFeedFilter {
             || path == "/casita/v1-beta/slot-content" || path.hasPrefix("/casita/v1-beta/slot-content/")
     }
 
-    static func filter(_ data: Data, url: URL, hiddenTitles: [String] = HomeShelfPolicy.defaultHiddenTitles) -> Result? {
+    static func filter(_ data: Data, url: URL, hiddenTitles: [String]? = HomeShelfPolicy.defaultHiddenTitles,
+                       hideRecommendations: Bool = false) -> Result? {
         guard handles(url), !data.isEmpty, data.count <= 4 * 1024 * 1024,
               let fields = parse(data) else { return nil }
         // Try the direct Section list before the wrapped ResolvedHome form.
-        let policy = HomeShelfPolicy(hiddenTitles: hiddenTitles)
-        if let result = filterSections(data, fields: fields, policy: policy) { return result.removed > 0 ? result : nil }
+        let policy = hiddenTitles.map(HomeShelfPolicy.init(hiddenTitles:))
+        if let result = filterSections(data, fields: fields, policy: policy, hideRecommendations: hideRecommendations) {
+            return result.changed ? result : nil
+        }
         let structures = fields.filter { $0.number == 1 }
         guard structures.count == 1, let structure = structures.first,
               let range = structure.payload else { return nil }
         let original = data.subdata(in: range)
         guard let innerFields = parse(original),
-              let result = filterSections(original, fields: innerFields, policy: policy), result.removed > 0 else { return nil }
-        var rebuilt = Data()
-        for field in fields {
-            if field.range == structure.range {
-                rebuilt.append(data.subdata(in: field.range.lowerBound..<range.lowerBound - field.lengthBytes))
-                rebuilt.append(varint(UInt64(result.data.count)))
-                rebuilt.append(result.data)
-            } else {
-                rebuilt.append(data.subdata(in: field.range))
-            }
-        }
-        return Result(data: rebuilt, kept: result.kept, removed: result.removed)
+              let result = filterSections(original, fields: innerFields, policy: policy, hideRecommendations: hideRecommendations), result.changed else { return nil }
+        return Result(data: updating(data, field: structure, body: result.data), kept: result.kept,
+                      removed: result.removed, removedItems: result.removedItems)
     }
 
     // Numeric wire structure only, for diagnosing a new response layout.
@@ -66,26 +61,92 @@ enum HomeFeedFilter {
         return output
     }
 
-    private static func filterSections(_ data: Data, fields: [Field], policy: HomeShelfPolicy) -> Result? {
+    private static func filterSections(_ data: Data, fields: [Field], policy: HomeShelfPolicy?,
+                                       hideRecommendations: Bool) -> Result? {
         let sections = fields.filter { $0.number == 1 }
         guard !sections.isEmpty else { return nil }
-        var remove = Set<Int>()
-        var recognized = 0
-        for section in sections {
-            guard let payload = section.payload else { return nil }
+        var result = Data()
+        var removedItems = 0
+        var kept = sections.count
+        var recognized = false
+        for field in fields {
+            guard field.number == 1 else {
+                result.append(data.subdata(in: field.range))
+                continue
+            }
+            guard let payload = field.payload else { return nil }
             let bytes = data.subdata(in: payload)
-            guard let kind = sectionKind(bytes) else { continue }
-            recognized += 1
-            if kind == 3, let heading = imageLinkHeading(bytes), policy.hides(heading.title, sponsored: heading.sponsored) {
-                remove.insert(section.range.lowerBound)
+            let kind = sectionKind(bytes)
+            if kind != nil { recognized = true }
+            guard kind == 3 else {
+                result.append(data.subdata(in: field.range))
+                continue
+            }
+            if let policy, let heading = imageLinkHeading(bytes),
+               policy.hides(heading.title, sponsored: heading.sponsored) {
+                kept -= 1
+                continue
+            }
+            guard hideRecommendations, let edit = filterImageLink(bytes) else {
+                result.append(data.subdata(in: field.range))
+                continue
+            }
+            removedItems += edit.count
+            if let updated = edit.section {
+                result.append(replacing(field, in: data, with: updated))
+            } else {
+                kept -= 1
             }
         }
-        guard recognized > 0 else { return nil }
-        var result = Data()
-        for field in fields where !remove.contains(field.range.lowerBound) {
-            result.append(data.subdata(in: field.range))
+        return recognized ? Result(data: result, kept: kept, removed: sections.count - kept,
+                                   removedItems: removedItems) : nil
+    }
+
+    private static func replacing(_ field: Field, in data: Data, with body: Data) -> Data {
+        guard let payload = field.payload else { return data.subdata(in: field.range) }
+        let tag = data.subdata(in: field.range.lowerBound..<(payload.lowerBound - field.lengthBytes))
+        return tag + varint(UInt64(body.count)) + body
+    }
+
+    private static func updating(_ data: Data, field: Field, body: Data) -> Data {
+        data.prefix(field.range.lowerBound) + replacing(field, in: data, with: body)
+            + data.suffix(from: field.range.upperBound)
+    }
+
+    // ImageLink.itemSource (2). Support inline repeated field 1 containing
+    // primary URIs or records with a single URI field 1. Leave opaque sources alone.
+    private static func filterImageLink(_ section: Data) -> (section: Data?, count: Int)? {
+        guard let feature = parse(section)?.first(where: { $0.number == 3 }),
+              let range = feature.payload else { return nil }
+        let image = section.subdata(in: range)
+        guard let sources = parse(image)?.filter({ $0.number == 2 }),
+              sources.count == 1, let sourceRange = sources[0].payload else { return nil }
+        let source = image.subdata(in: sourceRange)
+        guard let fields = parse(source) else { return nil }
+        var remaining = Data()
+        var removed = 0
+        var kept = 0
+        for item in fields {
+            if item.number == 1 {
+                guard let payload = item.payload else { return nil }
+                let record = source.subdata(in: payload)
+                var uri = record
+                if let keys = parse(record)?.filter({ $0.number == 1 }),
+                   keys.count == 1, let key = keys[0].payload {
+                    uri = record.subdata(in: key)
+                }
+                if HomeRecommendationMatcher.blocks(uri) {
+                    removed += 1
+                    continue
+                }
+                kept += 1
+            }
+            remaining.append(source.subdata(in: item.range))
         }
-        return Result(data: result, kept: sections.count - remove.count, removed: remove.count)
+        guard removed > 0 else { return nil }
+        if kept == 0 { return (nil, removed) }
+        let updated = updating(image, field: sources[0], body: remaining)
+        return (updating(section, field: feature, body: updated), removed)
     }
 
     private static func imageLinkHeading(_ section: Data) -> (title: String, sponsored: Bool)? {

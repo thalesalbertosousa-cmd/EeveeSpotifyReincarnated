@@ -39,7 +39,7 @@ struct HomeSettingsView: View {
                 hiddenTitles = HomeShelfPolicy.defaultHiddenTitles
             }
 
-            RestartSection(visible: hidden != HomeDeclutter.launchHidden || unwantedShelvesHidden != HomeFeedResponses.enabled
+            RestartSection(visible: hidden != HomeDeclutter.launchHidden || unwantedShelvesHidden != HomeFeedResponses.shelvesEnabled
                            || hiddenTitles != HomeFeedResponses.hiddenTitles)
 
             SpacerView()

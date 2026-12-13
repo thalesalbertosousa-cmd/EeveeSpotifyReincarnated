@@ -20,7 +20,7 @@ for main_swift in Tests/*/main.swift; do
     extra_sources=()
     case "$suite_name" in
         HomeFeedFilter)
-            extra_sources+=("Sources/EeveeSpotify/Pages/HomeFeedFilter.swift" "Sources/EeveeSpotify/Pages/HomeFeedCapture.swift" "Sources/EeveeSpotify/Pages/HomeShelfPolicy.swift")
+            extra_sources+=("Sources/EeveeSpotify/Pages/HomeFeedFilter.swift" "Sources/EeveeSpotify/Pages/HomeRecommendationMatcher.swift" "Sources/EeveeSpotify/Pages/HomeFeedCapture.swift" "Sources/EeveeSpotify/Pages/HomeShelfPolicy.swift")
             ;;
         HomeRecommendationMatcher)
             extra_sources+=("Sources/EeveeSpotify/Pages/HomeRecommendationMatcher.swift")

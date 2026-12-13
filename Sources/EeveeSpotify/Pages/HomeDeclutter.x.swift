@@ -2,7 +2,6 @@ import Orion
 import UIKit
 
 struct HomeSectionsGroup: HookGroup {}
-struct HomeSectionHeadingsGroup: HookGroup {}
 struct HomePillsGroup: HookGroup {}
 
 enum HomePart: String, CaseIterable, Codable {
@@ -84,27 +83,9 @@ enum HomeDeclutter {
         let contentType = NSStringFromClass(type(of: content))
         guard contentType.contains("Home_EvoPageImpl"), contentType.contains("HomeStructure") else { return nil }
 
-        // Keep the plain shortcut grid. Other Home cards can have additional
-        // wrappers or a nested carousel, so do not assume a two-view path.
-        if let collection = content.subviews.first?.subviews.first as? UICollectionView,
-           collection.accessibilityIdentifier?.isEmpty != false,
-           !NSStringFromClass(type(of: collection)).contains("Home_CarouselKit"),
-           !HomeRecommendationMatcher.isBlockedCard(metadata(collection)) {
-            return nil
-        }
-        return HomeRecommendationMatcher.containsBlockedCard(in: content,
-            children: { $0.subviews }, metadata: metadata) ? .episodeCarousels : nil
-    }
-
-    static func hidesHeading(in view: UIView) -> Bool {
-        guard let heading = PageLookup.find("Components.UI.SectionHeadingHome", in: view) else { return false }
-        return HomeRecommendationMatcher.containsBlockedCard(in: heading,
-            children: { $0.subviews }, metadata: metadata)
-    }
-
-    private static func metadata(_ view: UIView) -> HomeRecommendationMatcher.Metadata {
-        .init(className: NSStringFromClass(type(of: view)), identifier: view.accessibilityIdentifier,
-              text: (view as? UILabel)?.text ?? view.accessibilityLabel)
+        // A child may be just one item of a mixed shelf. Only the outer
+        // Home model can identify a dedicated section at layout time.
+        return HomeRecommendationMatcher.isDedicatedSection(contentType) ? .episodeCarousels : nil
     }
 
     private static func classify(_ cell: UICollectionViewCell) -> (part: HomePart?, final: Bool) {
@@ -150,20 +131,6 @@ class HomeSectionCellHook: ClassHook<UICollectionViewCell> {
 
 }
 
-class HomeSectionHeadingHook: ClassHook<UICollectionReusableView> {
-    typealias Group = HomeSectionHeadingsGroup
-    static let targetName = "_TtC12Element_List21SupplementaryItemView"
-
-    func preferredLayoutAttributesFittingAttributes(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
-        let result = orig.preferredLayoutAttributesFittingAttributes(attributes).copy() as! UICollectionViewLayoutAttributes
-        if HomeDeclutter.hidesHeading(in: target) {
-            result.size.height = 0
-            result.isHidden = true
-        }
-        return result
-    }
-}
-
 class HomePillsHook: ClassHook<UIView> {
     typealias Group = HomePillsGroup
     static let targetName = "_TtC14Home_PillUIKit14PillScrollView"
@@ -186,11 +153,6 @@ func activateHomeDeclutter() {
     if !hidden.subtracting([.pills]).isEmpty, NSClassFromString(HomeSectionCellHook.targetName) != nil {
         HomeSectionsGroup().activate()
         active.append("sections")
-        if hidden.contains(.episodeCarousels),
-           NSClassFromString(HomeSectionHeadingHook.targetName) != nil {
-            HomeSectionHeadingsGroup().activate()
-            active.append("headings")
-        }
     }
     eeveeLog("[EeveeSpotify][Home] Declutter: hiding %@, hooks %@ (%.2f ms)", hidden.map(\.rawValue).sorted().joined(separator: ", "),
              active.isEmpty ? "MISSING" : active.joined(separator: "+"), (CFAbsoluteTimeGetCurrent() - start) * 1000)

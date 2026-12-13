@@ -9,7 +9,9 @@ extension UserDefaults {
 }
 
 enum HomeFeedResponses {
-    static let enabled = UserDefaults.homeUnwantedShelvesHidden
+    static let shelvesEnabled = UserDefaults.homeUnwantedShelvesHidden
+    static let recommendationsEnabled = HomeDeclutter.launchHidden.contains(.episodeCarousels)
+    static let enabled = shelvesEnabled || recommendationsEnabled
     static let hiddenTitles = HomeShelfPolicy.sanitizedTitles(UserDefaults.homeHiddenShelfTitles)
     static let originalHooksEnabled = UserDefaults.patchType.isPatching
     private static let captures = HomeFeedCaptureStore<ObjectIdentifier>()
@@ -34,12 +36,13 @@ enum HomeFeedResponses {
         guard enabled, let capture = captures.finish(ObjectIdentifier(task)) else { return nil }
         let body = capture.body(url: task.currentRequest?.url, status: (task.response as? HTTPURLResponse)?.statusCode,
                                 failed: error != nil) { data, url in
-            let result = HomeFeedFilter.filter(data, url: url, hiddenTitles: hiddenTitles)
+            let result = HomeFeedFilter.filter(data, url: url, hiddenTitles: shelvesEnabled ? hiddenTitles : nil,
+                                               hideRecommendations: recommendationsEnabled)
             if let result {
-                writeDebugLog("[HomeFeed] removed=\(result.removed) kept=\(result.kept) bytes=\(data.count)->\(result.data.count)")
+                writeDebugLog("[HomeFeed] removed=\(result.removed) removedItems=\(result.removedItems) kept=\(result.kept) bytes=\(data.count)->\(result.data.count)")
             } else {
                 // No content, URLs, tokens or playlist titles are logged.
-                writeDebugLog("[HomeFeed] No matching shelf removed, bytes=\(data.count) \(HomeFeedFilter.schemaSummary(data))")
+                writeDebugLog("[HomeFeed] No matching content removed, bytes=\(data.count) \(HomeFeedFilter.schemaSummary(data))")
             }
             // Preserve the existing ad pass even when a targeted shelf was removed.
             let filtered = result?.data ?? data

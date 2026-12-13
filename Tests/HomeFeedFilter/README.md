@@ -65,3 +65,49 @@ testing is still needed to establish endpoint coverage and runtime behavior.
 
 Reference formats: [Swift reflection records](https://github.com/swiftlang/swift/blob/main/include/swift/RemoteInspection/Records.h),
 [SwiftProtobuf Message requirements](https://github.com/apple/swift-protobuf/blob/1.29.0/Sources/SwiftProtobuf/Message.swift).
+
+## Independent podcast and video preference (7.5.1)
+
+The old view traversal matched English labels and collapsed an entire shelf on
+the first matching descendant. The new preference runs on the existing Home
+and slot-content routes. Heading policy stays off unless separately selected.
+The view fallback checks only dedicated outer Home model names from the
+9.1.84 symbol list. Those model names may be absent from UIKit view names.
+
+The schema evidence above ends at ImageLink.itemSource. The new tests model
+inline items as repeated field 1, containing a Spotify URI or a record with
+primary URI field 1. This is a hypothesis for 9.2.2. Remote references,
+unrecognized feature numbers and other item layouts may escape filtering.
+A video identified solely as a track remains a track. The Recents fixture
+uses an illustrative non-ImageLink field, not a verified field number.
+Validate against sanitized 9.2.2 samples before release.
+
+Swift 6.1.2 Linux passed both Home suites on synthetic PT/EN examples.
+UIKit layout, cached feeds, real endpoints and device compatibility remain
+untested. Check mixed shelves and all-blocked shelves after a cold restart,
+including offscreen cards, section spacing, Recents, shortcuts and playback.
+Repeat with the option off and verify Search and Library are unchanged.
+
+### Simulator and build checks
+
+The upload transfer failed with `file exceeds the executor transfer limit of 32 MiB`.
+On Linux, `xcrun simctl list devices booted` returned
+`/bin/bash: line 1: xcrun: command not found`. No simulator install was attempted.
+On macOS with Xcode, run from the checkout to inspect the main Mach-O platform
+without signing, registering identifiers or modifying the archive.
+
+```bash
+bash Scripts/check-home-simulator.sh "$HOME/Desktop/Spotify/EeveeSpotify-9.2.2-ESR-7.5.1.ipa"
+```
+
+IOS targets devices. IOSSIMULATOR targets Simulator. Even on ARM64 Macs,
+an iOS build requires a separate simulator build of the app and its native
+dependencies to run in Simulator. Alternatively use a signed device build
+on an iPhone. The inspection script passed bash syntax checking only.
+
+The local build script expects a vanilla input and returned
+`usage: build-ipa-local.sh <path/to/Spotify-vanilla.ipa>`.
+The package target stopped at
+`make: *** No rule to make target '/makefiles/common.mk'.  Stop.`
+Theos and the Apple SDK are unavailable. An archive already containing the
+tweak is unsuitable for the script's vanilla injection step. No IPA was built.

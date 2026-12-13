@@ -198,3 +198,34 @@ DispatchQueue.concurrentPerform(iterations: 128) { i in
     require(captures.finish(i)!.data == Data([UInt8(i), UInt8(i)]), "thread-safe task isolation")
 }
 print("Home feed filter and response lifecycle tests passed")
+
+// Synthetic inline sources. No label or secondary link may decide an item's type.
+for title in ["Videos you might like", "Vídeos de que você pode gostar", "Preview episode", "Prévias", "Popular radio"] {
+    func shelf(_ items: Data) -> Data {
+        section(3, id: "mixed", title: title, extra: field(2, items + text(9, "metadata")))
+    }
+    func card(_ type: String) -> Data {
+        field(1, text(1, "spotify:\(type):abc") + text(2, title) + text(3, "spotify:episode:related"))
+    }
+    let music = card("album") + card("playlist") + card("artist") + card("unknown")
+    let unwanted = card("show") + card("episode") + card("video") + card("musicvideo") + text(1, "spotify:preview:a")
+    let track = card("track")
+    let recents = section(8, id: "recents", title: title, extra: field(2, unwanted))
+    let before = [shortcuts, shelf(track + unwanted + music), shelf(unwanted), anchors, recents]
+    let after = [shortcuts, shelf(track + music), anchors, recents]
+    func clean(_ data: Data, _ url: URL) -> Data? {
+        HomeFeedFilter.filter(data, url: url, hiddenTitles: nil, hideRecommendations: true)?.data
+    }
+    let feed = wrapped(before, metadata: metadata)
+    let expected = wrapped(after, metadata: metadata)
+    require(clean(feed, home) == expected, "mixed and empty shelves: \(title)")
+    let stats = HomeFeedFilter.filter(feed, url: home, hiddenTitles: nil, hideRecommendations: true)
+    require(stats?.removedItems == 10 && stats?.removed == 1 && stats?.kept == 4, "item and section counts")
+    require(clean(expected, home) == nil, "idempotent")
+    require(clean(sections(before), slot) == sections(after), "direct slot")
+    require(HomeFeedFilter.filter(feed, url: home, hiddenTitles: nil) == nil, "disabled")
+    for path in ["search", "library", "player", "casita/v1/feeds"] {
+        require(clean(feed, URL(string: "https://spclient.wg.spotify.com/\(path)")!) == nil, "outside Home")
+    }
+}
+print("Home mixed recommendations PT/EN passed")
